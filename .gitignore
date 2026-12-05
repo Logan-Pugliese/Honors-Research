@@ -23,6 +23,10 @@ data/
 *.pth
 *.ckpt
 
+# Local reports and archives
+*.pdf
+*.zip
+
 # Logs and Python/Jupyter files
 logs/
 *.log
@@ -30,4 +34,5 @@ logs/
 __pycache__/
 *.py[cod]
 .venv/
+venv/
 .DS_Store
