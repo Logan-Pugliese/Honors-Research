@@ -11,6 +11,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -32,6 +33,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
           # Keep the standard rules even if the repository adds its own configuration.
           printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks-ci.toml"
+          # The checker rejects .gitleaksignore files; scan from Git's metadata, not the checkout.
           "$RUNNER_TEMP/gitleaks" git --config "$RUNNER_TEMP/gitleaks-ci.toml" \
-            --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --no-banner --redact=100 \
-            --log-opts='--all HEAD --full-history --no-ext-diff --no-textconv --text' .
+            --gitleaks-ignore-path .git --ignore-gitleaks-allow --no-banner --redact=100 \
+            --log-opts='--all HEAD --full-history --no-ext-diff --no-textconv --text' .git

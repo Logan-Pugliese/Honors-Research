@@ -14,9 +14,10 @@ CODE_SUFFIXES = set(
     '.md .mdx .py .ipynb .js .ts .sh .sql .html .css .yml .yaml .toml .ini .cfg'.split()
 )
 SPECIAL_FILES = {
-    '.gitignore', '.gitattributes', '.editorconfig', 'LICENSE', '.gitguard-allow',
+    '.gitignore', '.gitattributes', '.editorconfig', 'LICENSE',
 }
 ALLOW_FILE = Path('.gitguard-allow')
+GITLEAKS_IGNORE = '.gitleaksignore'
 
 
 def matches_pattern(path, pattern):
@@ -24,6 +25,25 @@ def matches_pattern(path, pattern):
     if pattern.startswith('/'):
         return fnmatchcase('/' + path.as_posix(), pattern)
     return fnmatchcase(path.as_posix() if '/' in pattern else path.name, pattern)
+
+
+def notebook_python(source):
+    lines = source.split('\n')
+    first_line = next((line.lstrip() for line in lines if line.strip()), '')
+    if first_line.startswith('%%'):
+        return ''  # The whole cell belongs to the magic, not Python.
+
+    shell_continues = False
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+        if shell_continues or stripped.startswith('!'):
+            command = line.removesuffix('\r')
+            backslashes = len(command) - len(command.rstrip('\\'))
+            lines[index] = '' if shell_continues else line[:len(line) - len(stripped)] + 'pass'
+            shell_continues = backslashes % 2 == 1
+        elif stripped.startswith('%'):
+            lines[index] = line[:len(line) - len(stripped)] + 'pass'
+    return '\n'.join(lines)
 
 
 def check_notebook(path):
@@ -50,33 +70,45 @@ def check_notebook(path):
                 source = ''.join(source)
             if not isinstance(source, str):
                 raise TypeError
-            # Blank Jupyter-only lines while preserving Python line numbers.
-            source = '\n'.join(
-                '' if line.lstrip().startswith(('%', '!')) else line
-                for line in source.split('\n')
-            )
             flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
-            tree = compile(source, label, 'exec', flags=flags | ast.PyCF_ONLY_AST)
+            tree = compile(notebook_python(source), label, 'exec', flags=flags | ast.PyCF_ONLY_AST)
             compile(tree, label, 'exec', flags=flags)
         except SyntaxError as error:
             errors.append(f'{label}, line {error.lineno}: {error.msg}')
+        except ValueError as error:
+            errors.append(f'{label}: {error}')
         except (KeyError, TypeError):
             errors.append(f'{label}: expected Python source text')
     return errors
 
 
 def main():
+    root = subprocess.check_output(['git', 'rev-parse', '--show-toplevel'])
+    os.chdir(os.fsdecode(root.removesuffix(b'\n')))
     entries = subprocess.check_output(['git', 'ls-files', '--stage', '-z'])
     errors = []
     paths = []
+    ignore_files = set()
+    # Reject a root ignore file even if it is not staged or is a dangling link.
+    if os.path.lexists(GITLEAKS_IGNORE):
+        ignore_files.add(Path(GITLEAKS_IGNORE))
     for entry in filter(None, entries.split(b'\0')):
         metadata, filename = entry.split(b'\t', 1)
         mode = metadata.split()[0]
         path = Path(os.fsdecode(filename))
-        if mode not in (b'100644', b'100755'):
+        name = path.name.lower()
+        if name == GITLEAKS_IGNORE:
+            ignore_files.add(path)
+        elif (name == '.env' or name.startswith(('.env.', 'id_rsa'))
+              or name.endswith(('.pem', '.key', '.p12'))):
+            errors.append(f'{path}: files named like secrets must not be tracked')
+        elif mode not in (b'100644', b'100755'):
             errors.append(f'{path}: only regular files may be tracked')
         else:
             paths.append(path)
+
+    for path in sorted(ignore_files):
+        errors.append(f'{path}: remove this file; CI does not allow secret scan exceptions')
 
     patterns = []
     if ALLOW_FILE in paths:
@@ -87,15 +119,16 @@ def main():
 
     python_files = []
     for path in paths:
+        suffix = path.suffix.lower()
         if not (
-            path.suffix in CODE_SUFFIXES or path.name in SPECIAL_FILES
+            suffix in CODE_SUFFIXES or path.name in SPECIAL_FILES or path == ALLOW_FILE
             or fnmatchcase(path.name, 'requirements*.txt')
             or any(matches_pattern(path, pattern) for pattern in patterns)
         ):
             errors.append(f'{path}: not on the tracked file allowlist')
-        if path.suffix == '.ipynb':
+        if suffix == '.ipynb':
             errors.extend(check_notebook(path))
-        elif path.suffix == '.py':
+        elif suffix == '.py':
             python_files.append(os.path.join('.', path))
 
     if python_files:
