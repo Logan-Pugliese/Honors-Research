@@ -23,7 +23,7 @@ print(f"Number of features (pixels per image): {n_features}")
 scaler = MinMaxScaler()
 X_scaled = scaler.fit_transform(X)
 
-n_components = 
+n_components = 40
 
 init_methods = ['random', 'nndsvd', 'nndsvda', 'nndsvdar']
 
