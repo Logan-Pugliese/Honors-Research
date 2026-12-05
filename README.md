@@ -69,9 +69,14 @@ pip install numpy pandas matplotlib seaborn scikit-learn
 - Exploring NMF applications beyond image processing, such as topic modeling in text data.
 - Integration with deep learning frameworks for hybrid models.
 
+## Local data
+
+Keep project data and generated files in `data/`. This folder is ignored by
+Git. Do not commit or publish these files.
+
 ## Contributors
 
-- **Logan Pugliese** - [180897679+Logan-Pugliese@users.noreply.github.com](mailto:180897679+Logan-Pugliese@users.noreply.github.com)
+- [GitHub profile](https://github.com/Logan-Pugliese)
 
 ---
 Feel free to modify this README to fit your GitHub page structure!

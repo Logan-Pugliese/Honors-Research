@@ -1,0 +1,33 @@
+# Local secrets
+.env
+.env.*
+*.key
+*.pem
+
+# Local data, exports, and model checkpoints
+data/
+*.db
+*.sqlite*
+*.duckdb
+*.csv
+*.tsv
+*.parquet
+*.xlsx
+*.xls
+*.pkl
+*.pickle
+*.h5
+*.npy
+*.npz
+*.pt
+*.pth
+*.ckpt
+
+# Logs and Python/Jupyter files
+logs/
+*.log
+.ipynb_checkpoints/
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
