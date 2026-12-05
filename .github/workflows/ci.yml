@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Check tracked files and Python syntax
+        run: python .github/scripts/check_repo.py
+      - name: Scan Git history for secrets
+        shell: bash
+        run: |
+          archive=gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --silent --show-error --location --retry 1 \
+            --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$archive"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+          # Keep the standard rules even if the repository adds its own configuration.
+          printf '[extend]\nuseDefault = true\n' > "$RUNNER_TEMP/gitleaks-ci.toml"
+          "$RUNNER_TEMP/gitleaks" git --config "$RUNNER_TEMP/gitleaks-ci.toml" \
+            --gitleaks-ignore-path /dev/null --ignore-gitleaks-allow --no-banner --redact=100 \
+            --log-opts='--all HEAD --full-history --no-ext-diff --no-textconv --text' .
